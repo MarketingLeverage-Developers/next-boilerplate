@@ -1,24 +1,28 @@
 'use client';
+
 import { createContext, useContext, useState, ReactNode, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { postInquiry } from '@/services/inquiry';
-import { useSafeInput } from '@/libs/utils/security';
 import { generateToken } from '@/libs/utils/token';
-import { createInquiry } from '@/libs/utils/createInquiry';
+import {
+    useInquiryForm,
+    normalizeKoreanText,
+    normalizePhoneNumber,
+    sanitizeHtml,
+    formatPhoneNumber,
+    buildPhoneOverrides,
+} from '@/libs/mleverageClient';
 
-// 📌 form 상태 타입
 type FormState = {
-    carModel: string;
-    occupation: string;
-    period: string;
     name: string;
     firstPhone: string;
     middlePhone: string;
     lastPhone: string;
+    // [추가] 담보물 소재지, 신청 금액
+    location: string;
+    loanAmount: string;
     privacyValue: boolean;
 };
 
-// 📌 context 타입
 type FormContextType = {
     form: FormState;
     updateForm: (key: keyof FormState, value: string | boolean) => void;
@@ -26,103 +30,127 @@ type FormContextType = {
     isSubmitting: boolean;
 };
 
-// context 생성
 const FormContext = createContext<FormContextType | undefined>(undefined);
 
-// provider 컴포넌트 props
 type FormProviderProps = {
     children: ReactNode;
-    inquireLocation?: string; // 위치 값 외부에서 주입
-};
-
-const initialState: FormState = {
-    carModel: '',
-    occupation: '',
-    period: '',
-    name: '',
-    firstPhone: '010',
-    middlePhone: '',
-    lastPhone: '',
-    privacyValue: true,
+    inquireLocation?: string;
 };
 
 export const FormProvider = ({ children, inquireLocation = '메인-상단' }: FormProviderProps) => {
     const router = useRouter();
-    const { sanitize, validateText, normalizePhone } = useSafeInput();
     const token = generateToken();
+    const [privacyValue, setPrivacyValue] = useState(true);
 
-    const [form, setForm] = useState<FormState>(initialState);
-    const [isSubmitting, setIsSubmitting] = useState(false);
+    const fields = [
+        {
+            key: 'name',
+            label: '이름',
+            required: true,
+            normalize: (raw: string) => sanitizeHtml(normalizeKoreanText(raw)),
+            validators: [(v: string) => (v.length < 2 ? '성함을 2글자 이상 입력해주세요.' : null)],
+        },
+        {
+            key: 'firstPhone',
+            label: '연락처 앞자리',
+            required: true,
+            defaultValue: '010',
+            normalize: (raw: string) => normalizePhoneNumber(raw),
+        },
+        {
+            key: 'middlePhone',
+            label: '연락처 중간자리',
+            required: true,
+            normalize: (raw: string) => normalizePhoneNumber(raw),
+            validators: [(v: string) => (v.length < 3 ? '중간자리를 입력해주세요.' : null)],
+        },
+        {
+            key: 'lastPhone',
+            label: '연락처 끝자리',
+            required: true,
+            normalize: (raw: string) => normalizePhoneNumber(raw),
+            validators: [(v: string) => (v.length < 4 ? '끝자리를 입력해주세요.' : null)],
+        },
+        // [추가] 담보물 소재지 필드 설정
+        {
+            key: 'location',
+            label: '담보물 소재지',
+            required: true,
+            defaultValue: '',
+        },
+        // [추가] 신청 금액 필드 설정
+        {
+            key: 'loanAmount',
+            label: '신청 금액',
+            required: true,
+            defaultValue: '',
+        },
+    ];
 
-    // 공통 업데이트 함수
+    const { values, isSubmitting, handleSubmit, setFieldValue } = useInquiryForm({
+        inquiryType: 'MESSAGE',
+        conversionPage: '메인',
+        conversionPosition: inquireLocation.includes('상단') ? '상단' : '하단',
+        fields,
+        transformPayload: (currentValues) => {
+            const overrides = buildPhoneOverrides(currentValues, formatPhoneNumber);
+            return { ...overrides, inquireLocation };
+        },
+        onSuccess: () => {
+            alert('상담 신청이 완료되었습니다!');
+            setFieldValue('name', '');
+            setFieldValue('middlePhone', '');
+            setFieldValue('lastPhone', '');
+            // [추가] 전송 성공 시 초기화
+            setFieldValue('location', '');
+            setFieldValue('loanAmount', '');
+
+            setPrivacyValue(true);
+            const isProd = process.env.NEXT_PUBLIC_ENV === 'prod';
+            if (isProd) router.push(`/complete?token=${token}`);
+        },
+        onError: (error: any) => {
+            alert(error?.response?.data?.result?.message ?? '상담 신청에 실패했습니다!');
+        },
+    });
+
+    const form: FormState = {
+        name: values.name ?? '',
+        firstPhone: values.firstPhone ?? '010',
+        middlePhone: values.middlePhone ?? '',
+        lastPhone: values.lastPhone ?? '',
+        // [추가] 상태 연결
+        location: values.location ?? '',
+        loanAmount: values.loanAmount ?? '',
+
+        privacyValue,
+    };
+
     const updateForm = (key: keyof FormState, value: string | boolean) => {
-        setForm((prev) => ({
-            ...prev,
-            [key]: typeof value === 'string' ? validateText(value) : value, // ✅ 문자열은 무조건 validateText 적용
-        }));
+        if (key === 'privacyValue') {
+            setPrivacyValue(Boolean(value));
+            return;
+        }
+        setFieldValue(key as any, String(value));
     };
 
     const handleButtonClick = useCallback(async () => {
         if (isSubmitting) return;
-        setIsSubmitting(true);
 
-        try {
-            // ✅ 필수 항목 검증
-            if (!form.name.trim()) {
-                alert('이름을 입력해 주세요.');
-                setIsSubmitting(false);
-                return;
-            }
-
-            if (!form.carModel.trim()) {
-                alert('차량명을 입력해 주세요.');
-                setIsSubmitting(false);
-                return;
-            }
-
-            if (!form.middlePhone.trim() || !form.lastPhone.trim()) {
-                alert('전화번호를 모두 입력해 주세요.');
-                setIsSubmitting(false);
-                return;
-            }
-
-            if (!form.privacyValue) {
-                alert('개인정보 수집 및 이용에 동의해 주세요.');
-                setIsSubmitting(false);
-                return;
-            }
-
-            const safeData = {
-                name: sanitize(validateText(form.name.trim())),
-                carModel: sanitize(validateText(form.carModel.trim())),
-                occupation: sanitize(validateText(form.occupation.trim())),
-                period: sanitize(validateText(form.period.trim())),
-                firstPhone: normalizePhone(form.firstPhone),
-                middlePhone: normalizePhone(form.middlePhone),
-                lastPhone: normalizePhone(form.lastPhone),
-                inquireLocation,
-            };
-
-            const isProd = process.env.NEXT_PUBLIC_ENV === 'prod';
-            await createInquiry(safeData);
-            isProd && router.push(`/complete?token=${token}`);
-            !isProd && alert('상담 신청에 성공했습니다.');
-        } catch (error: any) {
-            alert(error.response?.data?.result?.message ?? '상담 신청에 실패했습니다!');
-        } finally {
-            setIsSubmitting(false);
+        // [추가] 필수값 검증 로직에 location, loanAmount 추가
+        if (!form.name.trim() || !form.middlePhone || !form.lastPhone || !form.location || !form.loanAmount) {
+            alert('모든 필수 항목을 입력해 주세요.');
+            return;
         }
-    }, [form, isSubmitting, router, token, sanitize, validateText, normalizePhone, inquireLocation]);
+        if (!form.privacyValue) {
+            alert('개인정보 수집 및 이용에 동의해 주세요.');
+            return;
+        }
+        await handleSubmit();
+    }, [form, isSubmitting, handleSubmit]);
 
     return (
-        <FormContext.Provider
-            value={{
-                form,
-                updateForm,
-                handleButtonClick,
-                isSubmitting,
-            }}
-        >
+        <FormContext.Provider value={{ form, updateForm, handleButtonClick, isSubmitting }}>
             {children}
         </FormContext.Provider>
     );

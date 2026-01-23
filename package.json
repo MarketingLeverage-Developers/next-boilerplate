@@ -3,14 +3,20 @@
     "version": "0.1.0",
     "private": true,
     "scripts": {
-        "dev": "next dev",
-        "build": "next build",
-        "start": "next start",
-        "lint": "next lint"
+        "dev": "next dev -p 3016",
+        "lint": "next lint",
+        "build:stage": "dotenv -e .env.stage.local -- next build",
+        "start:stage": "dotenv -e .env.stage.local -- next start -p 3016",
+        "build:prod": "dotenv -e .env.production.local -- next build",
+        "start:prod": "dotenv -e .env.production.local -- next start -p 3016"
     },
     "dependencies": {
+        "@mleverage/site-sdk": "^0.1.59",
         "axios": "^1.8.1",
+        "bottleneck": "^2.19.5",
         "classnames": "^2.5.1",
+        "framer-motion": "^12.23.26",
+        "gsap": "^3.14.2",
         "lodash": "^4.17.21",
         "moment": "^2.30.1",
         "next": "15.1.6",
@@ -32,6 +38,7 @@
         "@types/react-day-picker": "^5.2.1",
         "@types/react-dom": "^19",
         "@types/react-lottie": "^1.2.10",
+        "dotenv-cli": "^11.0.0",
         "eslint": "^9",
         "eslint-config-next": "15.1.6",
         "typescript": "^5"
