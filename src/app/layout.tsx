@@ -3,6 +3,7 @@ import localFont from 'next/font/local';
 import './globals.scss';
 import { ThemeProvider } from '@/ui-kit/src/components/ThemeProvider';
 import ClientLayout from './ClientLayout';
+import TrackingSdk from './TrackingSdk';
 
 const LocalFont = localFont({
     src: [
@@ -69,9 +70,16 @@ export default function RootLayout({
 }: Readonly<{
     children: React.ReactNode;
 }>) {
+    const trackingSiteId = process.env.NEXT_PUBLIC_TRACKING_SITE_ID;
+    const trackingApiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/macs\/api\/?$/, '/maus/api');
+    const environment = process.env.NEXT_PUBLIC_ENV === 'prod' ? 'production' : 'staging';
+
     return (
         <html lang="kr" suppressHydrationWarning id="root">
             <body suppressHydrationWarning className={LocalFont.className}>
+                {trackingSiteId && trackingApiBaseUrl && (
+                    <TrackingSdk siteId={trackingSiteId} apiBaseUrl={trackingApiBaseUrl} environment={environment} />
+                )}
                 <ThemeProvider
                     theme={{
                         '--primary-color': '#417EF0',

@@ -2,6 +2,10 @@ export {};
 
 declare global {
     interface Window {
+        LandingTracking?: {
+            registerInquirySuccess: (token: string, inquiryId?: string) => boolean;
+            processCompletionPage: () => Promise<boolean>;
+        };
         gtag?: (...args: any[]) => void;
         karrotPixel: {
             init: (id: string) => void;

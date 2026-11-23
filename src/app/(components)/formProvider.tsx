@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, ReactNode, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { generateToken } from '@/libs/utils/token';
+import { registerInquirySuccess } from '@/libs/landingTracking';
 import {
     useInquiryForm,
     normalizeKoreanText,
@@ -39,7 +40,6 @@ type FormProviderProps = {
 
 export const FormProvider = ({ children, inquireLocation = '메인-상단' }: FormProviderProps) => {
     const router = useRouter();
-    const token = generateToken();
     const [privacyValue, setPrivacyValue] = useState(true);
 
     const fields = [
@@ -97,7 +97,13 @@ export const FormProvider = ({ children, inquireLocation = '메인-상단' }: Fo
             return { ...overrides, inquireLocation };
         },
         onSuccess: () => {
-            alert('상담 신청이 완료되었습니다!');
+            const isProd = process.env.NEXT_PUBLIC_ENV === 'prod';
+            const trackingEnabled = Boolean(process.env.NEXT_PUBLIC_TRACKING_SITE_ID && process.env.NEXT_PUBLIC_API_URL);
+            const useCompletionPage = isProd || trackingEnabled;
+            const token = generateToken();
+            if (trackingEnabled) registerInquirySuccess(token);
+            if (!useCompletionPage) alert('상담 신청이 완료되었습니다!');
+
             setFieldValue('name', '');
             setFieldValue('middlePhone', '');
             setFieldValue('lastPhone', '');
@@ -106,8 +112,7 @@ export const FormProvider = ({ children, inquireLocation = '메인-상단' }: Fo
             setFieldValue('loanAmount', '');
 
             setPrivacyValue(true);
-            const isProd = process.env.NEXT_PUBLIC_ENV === 'prod';
-            if (isProd) router.push(`/complete?token=${token}`);
+            if (useCompletionPage) router.push(`/complete?token=${token}`);
         },
         onError: (error: any) => {
             alert(error?.response?.data?.result?.message ?? '상담 신청에 실패했습니다!');
