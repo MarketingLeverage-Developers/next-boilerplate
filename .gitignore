@@ -33,6 +33,8 @@ yarn-error.log*
 # local environment files
 .env*
 !.env.example
+# 운영 배포용 공개 값(NEXT_PUBLIC_만). 레포에 포함해 pull/push로 공유합니다.
+!.env.production.local
 
 # vercel
 .vercel
