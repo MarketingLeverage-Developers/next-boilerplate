@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
+import Script from 'next/script';
 import './globals.scss';
 import { ThemeProvider } from '@/ui-kit/src/components/ThemeProvider';
 import ClientLayout from './ClientLayout';
@@ -70,12 +71,24 @@ export default function RootLayout({
 }: Readonly<{
     children: React.ReactNode;
 }>) {
+    const apiBase = process.env.NEXT_PUBLIC_API_URL?.trim();
     const trackingSiteId = process.env.NEXT_PUBLIC_TRACKING_SITE_ID;
     const trackingApiBaseUrl = process.env.NEXT_PUBLIC_API_URL;
     const environment = process.env.NEXT_PUBLIC_ENV === 'prod' ? 'production' : 'staging';
 
     return (
         <html lang="kr" suppressHydrationWarning id="root">
+            <head>
+                {apiBase && (
+                    <>
+                        <Script id="mleverage-config" strategy="beforeInteractive">
+                            {`window.MLeverageConfig = ${JSON.stringify({ apiBase }).replace(/</g, '\\u003c')};`}
+                        </Script>
+                        <Script id="mleverage-client" src="https://cdn.mleverage.co.kr/mleverage.client.js" strategy="afterInteractive" defer />
+                    </>
+                )}
+                <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/xpressengine/XEIcon/xeicon.min.css" />
+            </head>
             <body suppressHydrationWarning className={LocalFont.className}>
                 {trackingSiteId && trackingApiBaseUrl && (
                     <TrackingSdk siteId={trackingSiteId} apiBaseUrl={trackingApiBaseUrl} environment={environment} />
